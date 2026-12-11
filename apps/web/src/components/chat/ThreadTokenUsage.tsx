@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Fork UI copy is not translated yet. */
 import type { OrchestrationV2TokenUsageTotals, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useThreadTokenUsage } from "./useThreadTokenUsage";

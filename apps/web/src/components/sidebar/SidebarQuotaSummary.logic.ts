@@ -1,8 +1,5 @@
-import {
-  collectLimitAccounts,
-  collectLimitNotices,
-  type LimitPresentations,
-} from "@t3tools/shared/usageLimits";
+import { collectLimitAccounts, type LimitPresentations } from "@t3tools/shared/usageLimits";
+import { collectLimitNotices } from "@t3tools/shared/usageLimitsCopy";
 
 export function sidebarQuotaSummary(presentations: LimitPresentations) {
   const selected: LimitPresentations = new Map(

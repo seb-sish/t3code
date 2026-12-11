@@ -1,8 +1,8 @@
 import { ProviderDriverKind, type UsageLimitSourceAccount } from "@t3tools/contracts";
-import * as Digest from "effect/crypto/Digest";
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -41,110 +41,115 @@ const QuotaResponse = Schema.Struct({
 const decodeApiStatus = Schema.decodeUnknownEffect(ApiStatus);
 const decodeQuotaResponse = Schema.decodeUnknownEffect(QuotaResponse);
 
-export const makeMinimaxApi = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
-  const digest = yield* Digest.Digest;
+export interface MinimaxApi {
+  readonly readAccounts: (
+    key: string,
+  ) => Effect.Effect<ReadonlyArray<UsageLimitSourceAccount>, MinimaxQuotaReadError>;
+}
 
-  const readAccounts = Effect.fn("MinimaxApi.readAccounts")(function* (key: string) {
-    const json = yield* client
-      .execute(
-        HttpClientRequest.get("https://www.minimax.io/v1/token_plan/remains").pipe(
-          HttpClientRequest.setHeaders({
-            Authorization: `Bearer ${key}`,
-            Accept: "application/json",
-          }),
-        ),
-      )
-      .pipe(
-        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-        Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "request", cause })),
-        Effect.flatMap((response) =>
-          HttpClientResponse.filterStatusOk(response).pipe(
-            Effect.mapError(
-              (cause) =>
-                new MinimaxQuotaReadError({ stage: "http", httpStatus: response.status, cause }),
+export const makeMinimaxApi: Effect.Effect<MinimaxApi, never, HttpClient.HttpClient> = Effect.gen(
+  function* () {
+    const client = yield* HttpClient.HttpClient;
+
+    const readAccounts = Effect.fn("MinimaxApi.readAccounts")(function* (key: string) {
+      const json = yield* client
+        .execute(
+          HttpClientRequest.get("https://www.minimax.io/v1/token_plan/remains").pipe(
+            HttpClientRequest.setHeaders({
+              Authorization: `Bearer ${key}`,
+              Accept: "application/json",
+            }),
+          ),
+        )
+        .pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+          Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "request", cause })),
+          Effect.flatMap((response) =>
+            HttpClientResponse.filterStatusOk(response).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new MinimaxQuotaReadError({ stage: "http", httpStatus: response.status, cause }),
+              ),
             ),
           ),
-        ),
-        Effect.flatMap((response) =>
-          response.json.pipe(
-            Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "json", cause })),
+          Effect.flatMap((response) =>
+            response.json.pipe(
+              Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "json", cause })),
+            ),
           ),
-        ),
-        Effect.timeout("20 seconds"),
-        Effect.catchTags({
-          TimeoutError: (cause) =>
-            Effect.fail(new MinimaxQuotaReadError({ stage: "request", cause })),
-        }),
+          Effect.timeout("20 seconds"),
+          Effect.catchTags({
+            TimeoutError: (cause) =>
+              Effect.fail(new MinimaxQuotaReadError({ stage: "request", cause })),
+          }),
+        );
+      const status = yield* decodeApiStatus(json).pipe(
+        Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "decode", cause })),
       );
-    const status = yield* decodeApiStatus(json).pipe(
-      Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "decode", cause })),
-    );
-    if (status.base_resp && status.base_resp.status_code !== 0) {
-      return yield* new MinimaxQuotaReadError({
-        stage: "api",
-        apiCode: status.base_resp.status_code,
-      });
-    }
-    const response = yield* decodeQuotaResponse(json).pipe(
-      Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "decode", cause })),
-    );
-    const general = response.model_remains.find((entry) => entry.model_name === "general");
-    const now = yield* DateTime.now;
-    const checkedAt = DateTime.formatIso(now);
-    const windows = [];
-    for (const [id, kind, label, remaining, status, resetIn, duration] of [
-      [
-        "five-hour",
-        "session",
-        "5-hour",
-        general?.current_interval_remaining_percent,
-        general?.current_interval_status,
-        general?.remains_time,
-        300,
-      ],
-      [
-        "weekly",
-        "weekly",
-        "Weekly",
-        general?.current_weekly_remaining_percent,
-        general?.current_weekly_status,
-        general?.weekly_remains_time,
-        10080,
-      ],
-    ] as const) {
-      if (remaining == null || (status != null && status !== 1)) continue;
-      const resetsAt =
-        resetIn != null && Number.isFinite(resetIn)
-          ? DateTime.make(DateTime.toEpochMillis(now) + Math.max(0, resetIn)).pipe(
-              Option.map(DateTime.formatIso),
-              Option.getOrUndefined,
-            )
-          : undefined;
-      windows.push({
-        id,
-        kind,
-        label,
-        usedPercent: 100 - remaining,
-        windowDurationMins: duration,
-        ...(resetsAt ? { resetsAt } : {}),
-      });
-    }
-    if (windows.length === 0) {
-      return yield* new MinimaxQuotaReadError({ stage: "quota" });
-    }
-    const fingerprint = yield* digest
-      .digest(Digest.sha256, new TextEncoder().encode(key))
-      .pipe(Effect.map(Hex.encode), Effect.orDie);
-    const accounts: ReadonlyArray<UsageLimitSourceAccount> = [
-      {
-        id: "MiniMax",
-        driver: ProviderDriverKind.make("minimax"),
-        plan: "M Plan",
-        usageLimits: { checkedAt, credentialFingerprint: fingerprint, windows },
-      },
-    ];
-    return accounts;
-  });
-  return { readAccounts };
-});
+      if (status.base_resp && status.base_resp.status_code !== 0) {
+        return yield* new MinimaxQuotaReadError({
+          stage: "api",
+          apiCode: status.base_resp.status_code,
+        });
+      }
+      const response = yield* decodeQuotaResponse(json).pipe(
+        Effect.mapError((cause) => new MinimaxQuotaReadError({ stage: "decode", cause })),
+      );
+      const general = response.model_remains.find((entry) => entry.model_name === "general");
+      const now = yield* DateTime.now;
+      const checkedAt = DateTime.formatIso(now);
+      const windows = [];
+      for (const [id, kind, label, remaining, status, resetIn, duration] of [
+        [
+          "five-hour",
+          "session",
+          "5-hour",
+          general?.current_interval_remaining_percent,
+          general?.current_interval_status,
+          general?.remains_time,
+          300,
+        ],
+        [
+          "weekly",
+          "weekly",
+          "Weekly",
+          general?.current_weekly_remaining_percent,
+          general?.current_weekly_status,
+          general?.weekly_remains_time,
+          10080,
+        ],
+      ] as const) {
+        if (remaining == null || (status != null && status !== 1)) continue;
+        const resetsAt =
+          resetIn != null && Number.isFinite(resetIn)
+            ? DateTime.make(DateTime.toEpochMillis(now) + Math.max(0, resetIn)).pipe(
+                Option.map(DateTime.formatIso),
+                Option.getOrUndefined,
+              )
+            : undefined;
+        windows.push({
+          id,
+          kind,
+          label,
+          usedPercent: 100 - remaining,
+          windowDurationMins: duration,
+          ...(resetsAt ? { resetsAt } : {}),
+        });
+      }
+      if (windows.length === 0) {
+        return yield* new MinimaxQuotaReadError({ stage: "quota" });
+      }
+      const fingerprint = NodeCrypto.createHash("sha256").update(key).digest("hex");
+      const accounts: ReadonlyArray<UsageLimitSourceAccount> = [
+        {
+          id: "MiniMax",
+          driver: ProviderDriverKind.make("minimax"),
+          plan: "M Plan",
+          usageLimits: { checkedAt, credentialFingerprint: fingerprint, windows },
+        },
+      ];
+      return accounts;
+    });
+    return { readAccounts };
+  },
+);

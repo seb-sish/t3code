@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Fork UI copy is not translated yet. */
 import type { ScmDiscoverySnapshot } from "@t3tools/contracts";
 import { ChevronDown, FolderGit2, GitBranch } from "lucide-react";
 import type { ReactNode } from "react";

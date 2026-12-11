@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Fork UI copy is not translated yet. */
 import { useAtomValue } from "@effect/atom-react";
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { CodeViewDiffItem } from "@pierre/diffs";

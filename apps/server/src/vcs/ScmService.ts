@@ -476,7 +476,7 @@ const make = Effect.gen(function* () {
                 yield* execute(cwd, ["push"]);
               }
               yield* broadcaster
-                .refreshStatus(cwd, { refreshUpstream: false })
+                .refreshStatus(cwd, { localOnly: true })
                 .pipe(Effect.ignore({ log: true }));
               return yield* readStatus(cwd);
             }),
