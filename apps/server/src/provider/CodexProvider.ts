@@ -120,6 +120,20 @@ function routesToNativeOpenai(config: unknown): boolean {
   );
 }
 
+const LOCAL_PROXY_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// A local proxy forwards the same ChatGPT login and spends the same quota.
+function routesThroughLocalOpenAiProxy(config: unknown): boolean {
+  const baseUrl = codexRouteBaseUrl(config);
+  if (!baseUrl) return false;
+  const url = URL.parse(baseUrl);
+  return (
+    url !== null &&
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    LOCAL_PROXY_HOSTNAMES.has(url.hostname)
+  );
+}
+
 /** The origin of the custom endpoint Codex sends model requests to, if it uses one. */
 export function codexCustomEndpoint(config: unknown): string | undefined {
   const baseUrl = codexRouteBaseUrl(config);
@@ -134,7 +148,9 @@ export const codexRoutesSpendNativeQuota = (
   account: CodexSchema.V2GetAccountResponse,
   config: unknown,
 ): boolean =>
-  account.requiresOpenaiAuth && account.account?.type !== "apiKey" && routesToNativeOpenai(config);
+  account.requiresOpenaiAuth &&
+  account.account?.type !== "apiKey" &&
+  (routesToNativeOpenai(config) || routesThroughLocalOpenAiProxy(config));
 
 const CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER = "2 seconds" as const;
 const CODEX_CATALOG_REFRESH_TIMEOUT_MS = 3_000;
