@@ -161,6 +161,46 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
     );
 
     it.effect.skipIf(!symlinksSupported)(
+      "keeps a Codex-created local SQLite group instead of failing setup",
+      () =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const sharedHome = yield* makeTempDir("t3code-codex-shared-");
+          const shadowRoot = yield* makeTempDir("t3code-codex-shadow-root-");
+          const shadowHome = path.join(shadowRoot, "shadow");
+          const sharedDatabase = path.join(sharedHome, "turn_metadata_1.sqlite");
+          const shadowDatabase = path.join(shadowHome, "turn_metadata_1.sqlite");
+
+          yield* writeTextFile(sharedDatabase, "shared");
+          yield* writeTextFile(path.join(sharedHome, "turn_metadata_1.sqlite-wal"), "shared-wal");
+          yield* writeTextFile(shadowDatabase, "shadow");
+          yield* writeTextFile(path.join(shadowHome, "turn_metadata_1.sqlite-wal"), "shadow-wal");
+
+          const layout = yield* resolveCodexHomeLayout(
+            decodeCodexSettings({
+              homePath: sharedHome,
+              shadowHomePath: shadowHome,
+            }),
+          );
+
+          yield* materializeCodexShadowHome(layout);
+
+          const databaseLink = yield* fileSystem.readLink(shadowDatabase).pipe(Effect.result);
+          const walLink = yield* fileSystem
+            .readLink(path.join(shadowHome, "turn_metadata_1.sqlite-wal"))
+            .pipe(Effect.result);
+
+          expect(databaseLink._tag).toBe("Failure");
+          expect(yield* fileSystem.readFileString(shadowDatabase)).toBe("shadow");
+          expect(walLink._tag).toBe("Failure");
+          expect(
+            yield* fileSystem.readFileString(path.join(shadowHome, "turn_metadata_1.sqlite-wal")),
+          ).toBe("shadow-wal");
+        }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)(
       "accepts Codex-created shadow-local runtime directories",
       () =>
         Effect.gen(function* () {

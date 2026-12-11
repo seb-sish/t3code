@@ -42,6 +42,14 @@ const PARTITIONED_MODELS_CACHE_PATTERN = /^models_cache\.[^.]+\.json$/;
 function isPrivateEntryName(entryName: string): boolean {
   return PRIVATE_ENTRY_NAMES.has(entryName) || PARTITIONED_MODELS_CACHE_PATTERN.test(entryName);
 }
+
+// Codex can create a SQLite database in the shadow home before the shared home has one, or while
+// another Codex process owns the shared file. Keep that group local instead of failing setup.
+const SQLITE_GROUP_PATTERN = /^(.*\.sqlite)(?:-(?:wal|shm))?$/;
+
+function sqliteGroupBaseName(entryName: string): string | null {
+  return SQLITE_GROUP_PATTERN.exec(entryName)?.[1] ?? null;
+}
 // Finder maintains metadata separately for each directory, including shadow homes.
 const SHADOW_LOCAL_ENTRY_NAMES = new Set(["log", "memories", "tmp", ".DS_Store"]);
 // Shadow homes may create local runtime locks first; replace them with shared links because they guard shared state.
@@ -454,10 +462,35 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
     { discard: true },
   );
 
+  const localSqliteGroups = new Set<string>();
+  for (const entryName of shadowEntryNames) {
+    if (sqliteGroupBaseName(entryName) !== entryName) continue;
+    const state = yield* readLinkState({
+      fileSystem,
+      sharedHomePath: layout.sharedHomePath,
+      effectiveHomePath,
+      entryName,
+      linkPath: path.join(effectiveHomePath, entryName),
+    });
+    if (state._tag === "NotSymlink") {
+      localSqliteGroups.add(entryName);
+    }
+  }
+  if (localSqliteGroups.size > 0) {
+    yield* Effect.logWarning(
+      "Codex shadow home keeps local SQLite state; it is not shared with the shared home.",
+      { entries: [...localSqliteGroups] },
+    );
+  }
+
   yield* Effect.forEach(
     entries,
     (entryName) => {
       if (isPrivateEntryName(entryName)) {
+        return Effect.void;
+      }
+      const baseName = sqliteGroupBaseName(entryName);
+      if (baseName !== null && localSqliteGroups.has(baseName)) {
         return Effect.void;
       }
       return ensureSymlink({
