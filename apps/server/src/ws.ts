@@ -2846,6 +2846,28 @@ export const layerWsRpc = (
             { worktreePath: input.worktreePath },
             "Failed to load the worktree's threads",
           ).pipe(Effect.map(({ threads }) => ({ threadIds: threads.map((thread) => thread.id) }))),
+        [ORCHESTRATION_V2_WS_METHODS.getThreadContextUsage]: (input) =>
+          threadManagement.getThreadContextUsage(input.threadId, input.providerThreadId).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2GetThreadProjectionError({
+                  threadId: input.threadId,
+                  message: "Failed to load context breakdown",
+                  cause,
+                }),
+            ),
+          ),
+        [ORCHESTRATION_V2_WS_METHODS.getProjectTokenUsage]: (input) =>
+          threadManagement.getProjectTokenUsage(input.threadId, input.days).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2GetThreadProjectionError({
+                  threadId: input.threadId,
+                  message: "Failed to load project token usage",
+                  cause,
+                }),
+            ),
+          ),
         [ORCHESTRATION_V2_WS_METHODS.getThreadTokenUsage]: (input) =>
           threadManagement.getThreadTokenUsage(input.threadId).pipe(
             Effect.mapError(

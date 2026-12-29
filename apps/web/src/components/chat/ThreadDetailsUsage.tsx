@@ -181,7 +181,13 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  onOpen,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly onOpen?: () => void;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -207,6 +213,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
           label={gt({ context: "context window row label" })`Context`}
+          onOpen={onOpen}
           fill={used}
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
@@ -359,6 +366,7 @@ export function UsageRow({
   tooltip,
   muted = false,
   opensUsage = false,
+  onOpen,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -373,6 +381,7 @@ export function UsageRow({
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const descriptionId = useId();
@@ -381,7 +390,7 @@ export function UsageRow({
     "aria-describedby": description.length > 0 ? descriptionId : undefined,
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
+      opensUsage || onOpen
         ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
     ),
@@ -390,7 +399,13 @@ export function UsageRow({
     <Tooltip>
       <TooltipTrigger
         render={
-          opensUsage ? <Link to="/usage" {...rowProps} /> : <div tabIndex={0} {...rowProps} />
+          onOpen ? (
+            <button type="button" {...rowProps} onClick={onOpen} />
+          ) : opensUsage ? (
+            <Link to="/usage" {...rowProps} />
+          ) : (
+            <div tabIndex={0} {...rowProps} />
+          )
         }
       >
         <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">

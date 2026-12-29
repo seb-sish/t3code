@@ -151,3 +151,23 @@ describe("thread token usage", () => {
     expect(partial.total.totalTokens).toBe(40);
   });
 });
+
+it("weights generation by streamed time and excludes tool pauses", () => {
+  const timed = (id: string, output: number, durationMs: number) =>
+    turn(id, "a", {
+      ...usage(500, output, 400),
+      models: ["deepseek"],
+      generation: { outputTokens: output, durationMs, estimated: true },
+    });
+  const stats = (...providerTurns: OrchestrationV2ProviderTurn[]) =>
+    summarizeThreadTokenUsage({ attempts: [attempt("a", "run")], providerTurns }).runs[0]?.usage;
+  expect(stats(timed("1", 100, 1000), timed("2", 100, 3000))?.generation).toEqual({
+    outputTokens: 200,
+    durationMs: 4000,
+    estimated: true,
+  });
+  expect(stats(timed("1", 100, 0))?.generation).toBeUndefined();
+  expect(
+    stats(timed("1", 100, 1000), turn("2", "a", usage(100, 50, 0)))?.generation,
+  ).toBeUndefined();
+});

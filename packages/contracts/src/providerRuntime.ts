@@ -54,7 +54,13 @@ export const ThreadTokenUsageSnapshot = Schema.Struct({
 export type ThreadTokenUsageSnapshot = typeof ThreadTokenUsageSnapshot.Type;
 
 // Input includes cache reads/writes; output includes the optional reasoningTokens subset.
+export const GenerationMeasurement = Schema.Struct({
+  outputTokens: NonNegativeInt,
+  durationMs: NonNegativeInt,
+  estimated: Schema.Boolean,
+});
 const TurnTokenUsageCommonFields = {
+  generation: Schema.optional(GenerationMeasurement),
   usageScope: Schema.Literal("main_agent"),
   cachedInputTokens: Schema.optional(NonNegativeInt),
   cacheCreationTokens: Schema.optional(NonNegativeInt),

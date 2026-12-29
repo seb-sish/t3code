@@ -92,6 +92,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import { PROJECT_TRACKED_FOLDERS_MAX } from "./project.ts";
 import {
+  GenerationMeasurement,
   TurnTokenUsage,
   ToolActivitySurface,
   ToolActivityIcon,
@@ -1462,6 +1463,9 @@ export type OrchestrationV2ProviderTurn = typeof OrchestrationV2ProviderTurn.Typ
 
 /** Input includes cached tokens; output includes reasoning tokens. */
 export const OrchestrationV2TokenUsageTotals = Schema.Struct({
+  generation: Schema.optional(GenerationMeasurement),
+  elapsedMs: Schema.optional(NonNegativeInt),
+  models: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   inputTokens: Schema.optional(NonNegativeInt),
   outputTokens: Schema.optional(NonNegativeInt),
   totalTokens: NonNegativeInt,
@@ -1473,7 +1477,62 @@ export const OrchestrationV2TokenUsageTotals = Schema.Struct({
 });
 export type OrchestrationV2TokenUsageTotals = typeof OrchestrationV2TokenUsageTotals.Type;
 
+// Allow-list numeric metadata only. OpenCode labels and prompts may contain private content.
+export const ThreadContextUsage = Schema.Struct({
+  throughSeq: NonNegativeInt,
+  estimatedTotal: NonNegativeInt,
+  compactionCount: NonNegativeInt,
+  window: Schema.Struct({
+    measured: NonNegativeInt,
+    limit: NonNegativeInt,
+    compactionTrigger: Schema.optional(NonNegativeInt),
+  }),
+  cache: Schema.Struct({
+    session: Schema.Struct({
+      input: NonNegativeInt,
+      cacheRead: NonNegativeInt,
+      cacheWrite: NonNegativeInt,
+    }),
+  }),
+  buckets: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.check(Schema.isPattern(/^[a-z_]{1,48}$/)),
+      tokens: NonNegativeInt,
+      count: NonNegativeInt,
+      items: Schema.Array(
+        Schema.Struct({
+          tokens: NonNegativeInt,
+          ref: Schema.optional(Schema.Struct({ toolName: Schema.optional(Schema.String) })),
+        }),
+      ),
+    }),
+  ),
+  steps: Schema.Array(
+    Schema.Struct({
+      seq: NonNegativeInt,
+      prompt: NonNegativeInt,
+      delta: Schema.Int,
+      cacheRead: NonNegativeInt,
+    }),
+  ),
+});
+export type ThreadContextUsage = typeof ThreadContextUsage.Type;
+export const ProjectUsageRow = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  model: Schema.String,
+  input: NonNegativeInt,
+  output: NonNegativeInt,
+  cached: NonNegativeInt,
+  turns: NonNegativeInt,
+  partial: NonNegativeInt,
+  timed: NonNegativeInt,
+  generated: NonNegativeInt,
+  durationMs: NonNegativeInt,
+});
+export type ProjectUsageRow = typeof ProjectUsageRow.Type;
 export const OrchestrationV2ThreadTokenUsage = Schema.Struct({
+  contextInspector: Schema.optional(Schema.Boolean),
   total: OrchestrationV2TokenUsageTotals,
   runs: Schema.Array(Schema.Struct({ runId: RunId, usage: OrchestrationV2TokenUsageTotals })),
 });
@@ -4524,6 +4583,8 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorktreeThreadIds: "orchestration.getWorktreeThreadIds",
   getOlderSettledThreads: "orchestration.getOlderSettledThreads",
   getThreadProjection: "orchestration.getThreadProjection",
+  getThreadContextUsage: "orchestration.getThreadContextUsage",
+  getProjectTokenUsage: "orchestration.getProjectTokenUsage",
   getThreadTokenUsage: "orchestration.getThreadTokenUsage",
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
@@ -5346,6 +5407,14 @@ export const OrchestrationV2RpcSchemas = {
   getThreadProjection: {
     input: OrchestrationV2GetThreadProjectionInput,
     output: OrchestrationV2ThreadProjection,
+  },
+  getThreadContextUsage: {
+    input: Schema.Struct({ threadId: ThreadId, providerThreadId: ProviderThreadId }),
+    output: Schema.NullOr(ThreadContextUsage),
+  },
+  getProjectTokenUsage: {
+    input: Schema.Struct({ threadId: ThreadId, days: Schema.Literals([1, 7, 30]) }),
+    output: Schema.Array(ProjectUsageRow),
   },
   getThreadTokenUsage: {
     input: OrchestrationV2GetThreadProjectionInput,

@@ -1,3 +1,4 @@
+import * as Stream from "effect/Stream";
 import { assert, it } from "@effect/vitest";
 import { Session } from "@opencode/client/effect";
 import * as Cause from "effect/Cause";
@@ -307,3 +308,58 @@ describe("OpenCode2Client usage limits", () => {
     }),
   );
 });
+
+it.effect("reads first-token events and session context without requesting prompt text", () =>
+  Effect.gen(function* () {
+    const transport = Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.sync(() => {
+          if (request.url.endsWith("/api/event")) {
+            const event = {
+              type: "session.step.first-token",
+              created: 1700000000100,
+              data: { sessionID: "ses_test", assistantMessageID: "msg_test" },
+            };
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response("data: " + JSON.stringify(event) + "\n\n", {
+                headers: { "content-type": "text/event-stream" },
+              }),
+            );
+          }
+          assert.include(request.url, "/api/experimental/session/ses_test/context/usage");
+          assert.strictEqual(UrlParams.getAll(request.urlParams, "includeText")[0], "false");
+          return HttpClientResponse.fromWeb(
+            request,
+            Response.json({
+              data: {
+                window: { measured: 200, limit: 500 },
+                estimatedTotal: 180,
+                throughSeq: 3,
+                compactionCount: 0,
+                cache: { session: { input: 80, cacheRead: 100, cacheWrite: 20 } },
+                prompt: "secret",
+                buckets: [],
+                steps: [],
+              },
+            }),
+          );
+        }),
+      ),
+    );
+    const client = yield* OpenCode2Client.OpenCode2Client.pipe(
+      Effect.provide(OpenCode2Client.layer.pipe(Layer.provide(transport))),
+    );
+    const api = yield* client.connect({
+      baseUrl: "http://127.0.0.1:4096",
+      password: "test-password",
+    });
+    const stream = yield* api.events;
+    const events = yield* Stream.runCollect(stream);
+    assert.strictEqual(events[0]?.type, "session.step.first-token");
+    const data = yield* api.contextUsage!("ses_test");
+    assert.strictEqual(data?.window.measured, 200);
+    assert.notInclude(JSON.stringify(data), "secret");
+  }),
+);

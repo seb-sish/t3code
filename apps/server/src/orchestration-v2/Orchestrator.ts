@@ -583,6 +583,13 @@ export interface OrchestratorV2Shape {
     OrchestratorV2Error
   >;
   readonly countThreads: () => Effect.Effect<number, OrchestratorV2Error>;
+  readonly getProjectTokenUsage: (
+    threadId: ThreadId,
+    days: 1 | 7 | 30,
+  ) => Effect.Effect<
+    ReadonlyArray<import("@t3tools/contracts").ProjectUsageRow>,
+    OrchestratorV2Error
+  >;
   readonly listActiveShellIndex: () => Effect.Effect<
     ReadonlyArray<ActiveShellIndexEntry>,
     OrchestratorV2Error
@@ -19034,6 +19041,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     countThreads: Effect.fn("OrchestratorV2.countThreads")(function () {
       return projectionStore.countThreads().pipe(Effect.mapError(shellProjectionError));
     }),
+    getProjectTokenUsage: Effect.fn("OrchestratorV2.getProjectTokenUsage")(
+      function (threadId, days) {
+        return projectionStore
+          .getProjectTokenUsage(threadId, days)
+          .pipe(Effect.mapError(shellProjectionError));
+      },
+    ),
     listActiveShellIndex: Effect.fn("OrchestratorV2.listActiveShellIndex")(function () {
       return projectionStore.listActiveShellIndex().pipe(Effect.mapError(shellProjectionError));
     }),

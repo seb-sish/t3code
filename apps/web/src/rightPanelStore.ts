@@ -22,6 +22,7 @@ import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
 const RIGHT_PANEL_KINDS = [
+  "context",
   "git",
   "diff",
   "files",
@@ -62,6 +63,7 @@ export type RightPanelSurface =
       splitDirection?: "horizontal" | "vertical";
     }
   | { id: "diff"; kind: "diff" }
+  | { id: "context"; kind: "context"; runId?: RunId }
   | { id: "git"; kind: "git" }
   | {
       id: "files";
@@ -202,6 +204,7 @@ interface RightPanelStoreState {
     expectedUserActionRevision: number,
     activateExisting?: boolean,
   ) => boolean;
+  openContextRun: (ref: ScopedThreadRef, runId: RunId) => void;
   open: (
     ref: ScopedThreadRef,
     kind: Exclude<
@@ -346,6 +349,8 @@ const singletonSurface = (
   >,
 ): RightPanelSurface => {
   switch (kind) {
+    case "context":
+      return { id: "context", kind };
     case "git":
       return { id: "git", kind };
     case "diff":
@@ -511,7 +516,9 @@ const upsertSurface = (
   ...current,
   isOpen: true,
   surfaces: current.surfaces.some((entry) => entry.id === surface.id)
-    ? current.surfaces
+    ? surface.kind === "context"
+      ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
+      : current.surfaces
     : [...current.surfaces, surface],
   activeSurfaceId: activate ? surface.id : current.activeSurfaceId,
 });
@@ -1015,6 +1022,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         return opened;
       },
+      openContextRun: (ref, runId) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, { id: "context", kind: "context", runId }),
+          ),
+        ),
       open: (ref, kind) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {

@@ -78,13 +78,14 @@ const event = (
   data: Record<string, unknown>,
   label?: string,
   version = 1,
+  created = 1,
 ): ProviderReplayEntry => ({
   type: "emit_inbound",
   frame: {
     type: "sdk.event",
     event: {
       id: `evt_${type.replaceAll(".", "")}0000`,
-      created: 1,
+      created,
       type,
       ...(type.startsWith("rpc.") ? { location: { directory: WORK } } : {}),
       data,
@@ -4091,6 +4092,51 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       assert.equal(
         snapshot.providerThread.nativeConversationHeadRef?.nativeId,
         history.data[0]!.id,
+      );
+    }),
+  );
+
+  it.effect("measures generation across steps without counting tool waits", () =>
+    Effect.gen(function* () {
+      const step = (id: string, start: number, duration: number, output: number) => {
+        const ref = { sessionID: SESSION, assistantMessageID: id };
+        return [
+          event("session.step.started", {
+            ...ref,
+            agent: "build",
+            model: { id: "big-pickle", providerID: "opencode", variant: "default" },
+            started: start,
+          }),
+          event("session.step.streamed", ref, undefined, 1, start + duration),
+          event("session.step.ended", {
+            ...ref,
+            finish: "stop",
+            cost: 0,
+            tokens: { input: 1200, output, reasoning: 10, cache: { read: 300, write: 0 } },
+          }),
+        ];
+      };
+      const { runtime, thread } = yield* resumed([
+        out("session.prompt", { sessionID: SESSION, id: PROMPT_ID, text: "<any>" }),
+        promptAccepted,
+        ...step("msg_before_gap", 1, 1000, 90),
+        ...step("msg_after_gap", 25001, 3000, 290),
+        event("session.execution.succeeded", { sessionID: SESSION }),
+      ]);
+      const turn = yield* runtime.events.pipe(
+        Stream.filter(
+          (e) => e.type === "provider_turn.updated" && e.providerTurn.completedAt !== null,
+        ),
+        Stream.runHead,
+        Effect.forkScoped,
+      );
+      yield* runtime.startTurn(turnInput(thread));
+      const settled = Option.getOrUndefined(yield* Fiber.join(turn));
+      assert.deepEqual(
+        settled?.type === "provider_turn.updated"
+          ? settled.providerTurn.turnTokenUsage?.generation
+          : undefined,
+        { durationMs: 4000, outputTokens: 400, estimated: true },
       );
     }),
   );

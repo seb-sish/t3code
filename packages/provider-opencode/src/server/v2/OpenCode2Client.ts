@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
+import { ThreadContextUsage } from "@t3tools/contracts";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -50,11 +51,20 @@ export class OpenCode2SilentStreamError extends Schema.TaggedError<OpenCode2Sile
   }
 }
 
+// OpenCode 2.6 emits this frame before the pinned protocol exposes it.
+const FirstToken = Schema.Struct({
+  type: Schema.Literal("session.step.first-token"),
+  created: Schema.Int,
+  data: Schema.Struct({ sessionID: Schema.String, assistantMessageID: Schema.String }),
+});
+const decodeFirstToken = Schema.decodeUnknownOption(Schema.fromJsonString(FirstToken));
 export type OpenCode2StreamEvent =
+  | typeof FirstToken.Type
   | OpenCodeEvent
   | OpenCode2UnreadableTerminal
   | OpenCode2UnreadableStart;
 
+const ContextResponse = Schema.Struct({ data: ThreadContextUsage });
 const ShellJobs = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
@@ -99,6 +109,7 @@ export interface OpenCode2Api {
   readonly usageLimits: (
     directory: string | undefined,
   ) => Effect.Effect<import("@t3tools/contracts").ServerProviderUsageLimits | undefined>;
+  readonly contextUsage?: (sessionID: string) => Effect.Effect<ThreadContextUsage | null>;
   readonly shellJobs?: (
     sessionID: string,
   ) => Effect.Effect<typeof ShellJobs.Type, HttpClientError.HttpClientError | Schema.SchemaError>;
@@ -148,6 +159,10 @@ const undecodable = Effect.fnUntraced(function* (data: string) {
   const envelope = decodeEnvelope(data);
   const type = envelope._tag === "Some" ? envelope.value.type.slice(0, 80) : "<unreadable>";
   const sessionID = envelope._tag === "Some" ? envelope.value.data?.sessionID : undefined;
+  if (type === "session.step.first-token") {
+    const frame = decodeFirstToken(data);
+    if (frame._tag === "Some") return Result.succeed<OpenCode2StreamEvent>(frame.value);
+  }
   if (isExecutionEnd(type) && sessionID !== undefined) {
     yield* Effect.logWarning(
       "Ended an OpenCode execution from an event this build cannot decode.",
@@ -295,6 +310,31 @@ export const make = Effect.gen(function* () {
                 HttpClient.mapRequest(authenticated, HttpClientRequest.prependUrl(baseUrl)),
               ),
             ),
+          contextUsage: (sessionID: string) =>
+            authenticated
+              .get(
+                `${baseUrl}/api/experimental/session/${encodeURIComponent(sessionID)}/context/usage`,
+                { urlParams: { includeText: "false", topItems: "12" } },
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.filterStatusOk),
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(ContextResponse)),
+                Effect.map(({ data }) => ({
+                  ...data,
+                  steps: data.steps.slice(-512),
+                  buckets: data.buckets.slice(0, 64).map((bucket) => ({
+                    ...bucket,
+                    items: bucket.items.slice(0, 12).map(({ tokens, ref }) => ({
+                      tokens,
+                      ...(ref?.toolName && /^[a-zA-Z0-9_.-]{1,80}$/.test(ref.toolName)
+                        ? { ref: { toolName: ref.toolName } }
+                        : {}),
+                    })),
+                  })),
+                })),
+                Effect.timeout("5 seconds"),
+                Effect.orElseSucceed(() => null),
+              ),
           shellJobs: Effect.fn("OpenCode2Client.shellJobs")(function (sessionID: string) {
             return authenticated
               .get(`${baseUrl}/api/experimental/job`, {

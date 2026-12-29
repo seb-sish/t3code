@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import type {
   OrchestrationV2ProviderTurn,
   OrchestrationV2RunAttempt,
@@ -36,6 +37,13 @@ export function summarizeThreadTokenUsage(records: {
 function sumUsage(
   turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
 ): OrchestrationV2TokenUsageTotals {
+  const models = new Set<string>();
+  let first = Infinity;
+  let last = -Infinity;
+  let timed = turns.length > 0;
+  let generationMs = 0;
+  let generated = 0;
+  let estimated = false;
   let inputTokens = 0;
   let outputTokens = 0;
   let cachedInputTokens = 0;
@@ -47,7 +55,25 @@ function sumUsage(
   let cacheKnown = turns.length > 0;
   let reasoningKnown = turns.length > 0;
   let hasSubagents = false;
-  for (const { turnTokenUsage: reported } of turns) {
+  for (const turn of turns) {
+    const reported = turn.turnTokenUsage;
+    for (const model of reported?.models ?? (turn.model ? [turn.model] : [])) models.add(model);
+    if (turn.startedAt) first = Math.min(first, DateTime.toEpochMillis(turn.startedAt));
+    if (turn.completedAt) last = Math.max(last, DateTime.toEpochMillis(turn.completedAt));
+    const g = reported?.generation;
+    if (
+      turn.status !== "completed" ||
+      reported?.usageStatus !== "complete" ||
+      !g ||
+      g.durationMs <= 0 ||
+      g.outputTokens !== reported.outputTokens
+    )
+      timed = false;
+    else {
+      generationMs += g.durationMs;
+      generated += g.outputTokens;
+      estimated ||= g.estimated;
+    }
     const usage = reported?.usageStatus === "unavailable" ? undefined : reported;
     if (
       usage?.inputTokens !== undefined ||
@@ -69,6 +95,13 @@ function sumUsage(
     hasSubagents ||= reported?.hasSubagents === true;
   }
   return {
+    ...(models.size ? { models: [...models] } : {}),
+    ...(last >= first && turns.every((t) => t.startedAt && t.completedAt)
+      ? { elapsedMs: last - first }
+      : {}),
+    ...(timed && generated > 0
+      ? { generation: { durationMs: generationMs, outputTokens: generated, estimated } }
+      : {}),
     totalTokens: inputTokens + outputTokens,
     recordedTurns,
     unavailableTurns,

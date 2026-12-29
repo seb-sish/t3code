@@ -427,6 +427,49 @@ it.effect("routes full projection reads to readers and retains uncommitted write
   ),
 );
 
+it.effect("aggregates project tokens and timed steps without double counting cache", () =>
+  Effect.gen(function* () {
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = yield* addRolledBackRecoveryCandidate("usage");
+    const now = yield* DateTime.now;
+    for (const n of [1, 2]) {
+      yield* store.apply({
+        id: EventId.make("event:usage:" + n),
+        type: "provider-turn.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: ProviderTurnId.make("turn:usage:" + n),
+          providerThreadId: ProviderThreadId.make("provider-thread:usage"),
+          nodeId: NodeId.make("node:usage"),
+          runAttemptId: RunAttemptId.make("attempt:usage"),
+          nativeTurnRef: null,
+          ordinal: n,
+          status: "completed",
+          startedAt: now,
+          completedAt: now,
+          turnTokenUsage: {
+            usageScope: "main_agent",
+            usageStatus: "complete",
+            models: ["test-model"],
+            inputTokens: 100,
+            outputTokens: 20,
+            cachedInputTokens: 60,
+            hasSubagents: false,
+            generation: { durationMs: n * 1000, outputTokens: 20, estimated: true },
+          },
+        },
+      });
+    }
+    const rows = yield* store.getProjectTokenUsage(threadId, 7);
+    const row = rows.find((r) => r.model === "test-model");
+    assert.strictEqual(row?.input, 200);
+    assert.strictEqual(row?.output, 40);
+    assert.strictEqual(row?.cached, 120);
+    assert.strictEqual(row?.durationMs, 3000);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("record reads restrict provider histories to delivery identities", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;

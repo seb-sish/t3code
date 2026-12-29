@@ -914,3 +914,28 @@ describe("rightPanelStore", () => {
     ]);
   });
 });
+
+it("opens a singleton context tab per thread", () => {
+  const store = useRightPanelStore.getState();
+  store.open(refA, "context");
+  store.open(refA, "context");
+  const state = useRightPanelStore.getState().byThreadKey;
+  expect(selectActiveRightPanel(state, refA)).toBe("context");
+  expect(selectThreadRightPanelState(state, refA).surfaces).toHaveLength(1);
+  expect(selectActiveRightPanel(state, refB)).not.toBe("context");
+});
+
+it("retargets an already open context tab to the selected response", () => {
+  const store = useRightPanelStore.getState();
+  store.open(refA, "context");
+  store.openContextRun(refA, RunId.make("selected"));
+  const state = useRightPanelStore.getState().byThreadKey;
+  expect(selectThreadRightPanelState(state, refA).surfaces).toMatchObject([
+    { kind: "context", runId: "selected" },
+  ]);
+  store.open(refA, "context");
+  expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    kind: "context",
+    id: "context",
+  });
+});

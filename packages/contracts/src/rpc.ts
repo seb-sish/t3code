@@ -2433,6 +2433,24 @@ const WsOrchestrationV2GetOlderSettledThreadsRpc = Rpc.make(
   },
 );
 
+const WsOrchestrationV2GetThreadContextUsageRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getThreadContextUsage,
+  {
+    payload: OrchestrationV2RpcSchemas.getThreadContextUsage.input,
+    success: OrchestrationV2RpcSchemas.getThreadContextUsage.output,
+    error: Schema.Union([OrchestrationV2GetThreadProjectionError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsOrchestrationV2GetProjectTokenUsageRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getProjectTokenUsage,
+  {
+    payload: OrchestrationV2RpcSchemas.getProjectTokenUsage.input,
+    success: OrchestrationV2RpcSchemas.getProjectTokenUsage.output,
+    error: Schema.Union([OrchestrationV2GetThreadProjectionError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsOrchestrationV2GetThreadTokenUsageRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.getThreadTokenUsage,
   {
@@ -3017,6 +3035,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetWorktreeThreadIdsRpc,
   WsOrchestrationV2GetOlderSettledThreadsRpc,
   WsOrchestrationV2GetThreadProjectionRpc,
+  WsOrchestrationV2GetThreadContextUsageRpc,
+  WsOrchestrationV2GetProjectTokenUsageRpc,
   WsOrchestrationV2GetThreadTokenUsageRpc,
   WsOrchestrationV2LaunchThreadRpc,
   WsOrchestrationV2SubscribeShellRpc,

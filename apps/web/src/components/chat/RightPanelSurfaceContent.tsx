@@ -42,6 +42,7 @@ const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
 );
 const DiffPanel = lazy(() => import("../DiffPanel"));
+const ContextUsagePanel = lazy(() => import("./ContextUsagePanel"));
 const GitPanel = lazy(() =>
   import("../git/GitPanel").then((module) => ({ default: module.GitPanel })),
 );
@@ -108,6 +109,16 @@ export function RightPanelSurfaceContent(props: {
   const gt = useGT();
   if (surface === null) return null;
   switch (surface.kind) {
+    case "context":
+      return visible ? (
+        <Suspense fallback={null}>
+          <ContextUsagePanel
+            key={surface.runId ?? threadRef.threadId}
+            thread={threadRef}
+            runId={surface.runId}
+          />
+        </Suspense>
+      ) : null;
     case "git":
       return (
         <Suspense fallback={null}>

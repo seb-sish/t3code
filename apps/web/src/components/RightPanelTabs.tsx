@@ -1,4 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Fork UI copy is not translated yet. */
+import { ChartPie } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
@@ -646,6 +647,8 @@ function surfaceTitle(
   resolve: MessageResolver = m,
 ): string {
   switch (surface.kind) {
+    case "context":
+      return resolve(msg("Context"));
     case "git":
       return "Git";
     case "diff":
@@ -740,6 +743,8 @@ function SurfaceIcon({
   switch (surface.kind) {
     case "preview":
       return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
+    case "context":
+      return <ChartPie className="size-3 shrink-0" />;
     case "git":
       return <GitBranch className="size-3 shrink-0" />;
     case "diff":

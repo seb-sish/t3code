@@ -444,6 +444,13 @@ export interface ThreadManagementServiceShape {
     readonly itemId: TurnItemId;
   }) => Effect.Effect<OrchestrationV2GetTurnItemResult, Orchestrator.OrchestratorV2Error>;
   readonly getThreadRecords: Orchestrator.OrchestratorV2["Service"]["getThreadRecords"];
+  readonly getThreadContextUsage: (
+    threadId: ThreadId,
+    providerId: import("@t3tools/contracts").ProviderThreadId,
+  ) => Effect.Effect<
+    import("@t3tools/contracts").ThreadContextUsage | null,
+    Orchestrator.OrchestratorV2Error
+  >;
   readonly getThreadTokenUsage: (
     threadId: ThreadId,
   ) => Effect.Effect<OrchestrationV2ThreadTokenUsage, Orchestrator.OrchestratorV2Error>;
@@ -480,6 +487,7 @@ export interface ThreadManagementServiceShape {
   ) => Effect.Effect<OrchestrationV2ThreadShellSnapshot, Orchestrator.OrchestratorV2Error>;
   readonly listActiveSubagentThreadIds: Orchestrator.OrchestratorV2["Service"]["listActiveSubagentThreadIds"];
   readonly countThreads: Orchestrator.OrchestratorV2["Service"]["countThreads"];
+  readonly getProjectTokenUsage: Orchestrator.OrchestratorV2["Service"]["getProjectTokenUsage"];
   readonly listActiveShellIndex: Orchestrator.OrchestratorV2["Service"]["listActiveShellIndex"];
   readonly listOlderSettledThreads: Orchestrator.OrchestratorV2["Service"]["listOlderSettledThreads"];
   readonly readShellSnapshot: (
@@ -2080,10 +2088,32 @@ const make = Effect.gen(function* () {
         Effect.map((item) => ({ item: item === null ? null : projectTurnItemForDetail(item) })),
       );
     }),
+    getThreadContextUsage: Effect.fn("ThreadManagementService.getThreadContextUsage")(
+      function* (threadId, providerId) {
+        const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
+        const provider = records.providerThreads.find(
+          (t) => t.id === records.thread.activeProviderThreadId && t.appThreadId === threadId,
+        );
+        if (
+          records.thread.deletedAt !== null ||
+          !provider?.providerSessionId ||
+          provider.id !== providerId
+        )
+          return null;
+        const runtime = yield* sessions
+          .get(provider.providerSessionId)
+          .pipe(Effect.orElseSucceed(() => Option.none()));
+        if (Option.isNone(runtime) || !runtime.value.readContextUsage) return null;
+        return yield* runtime.value.readContextUsage(provider);
+      },
+    ),
     getThreadTokenUsage: Effect.fn("ThreadManagementService.getThreadTokenUsage")((threadId) =>
       ensureProjectionTranscript(threadId).pipe(
         Effect.andThen(orchestrator.getThreadRecords(threadId, ["providerTurns", "attempts"])),
-        Effect.map(summarizeThreadTokenUsage),
+        Effect.map((records) => ({
+          ...summarizeThreadTokenUsage(records),
+          contextInspector: true,
+        })),
       ),
     ),
     getThreadRecords: Effect.fn("ThreadManagementService.getThreadRecords")(
@@ -2106,6 +2136,7 @@ const make = Effect.gen(function* () {
     getShellSnapshot: orchestrator.getShellSnapshot,
     listActiveSubagentThreadIds: orchestrator.listActiveSubagentThreadIds,
     countThreads: orchestrator.countThreads,
+    getProjectTokenUsage: orchestrator.getProjectTokenUsage,
     listActiveShellIndex: orchestrator.listActiveShellIndex,
     listOlderSettledThreads: orchestrator.listOlderSettledThreads,
     readShellSnapshot: orchestrator.readShellSnapshot,

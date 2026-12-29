@@ -758,6 +758,13 @@ export interface ProjectionStoreV2Shape {
   /** Threads that are not deleted, archived ones included. */
   readonly countThreads: () => Effect.Effect<number, ProjectionStoreV2Error>;
   /** Every active thread, in shell order. */
+  readonly getProjectTokenUsage: (
+    threadId: ThreadId,
+    days: 1 | 7 | 30,
+  ) => Effect.Effect<
+    ReadonlyArray<import("@t3tools/contracts").ProjectUsageRow>,
+    ProjectionStoreV2Error
+  >;
   readonly listActiveShellIndex: () => Effect.Effect<
     ReadonlyArray<ActiveShellIndexEntry>,
     ProjectionStoreV2Error
@@ -11821,6 +11828,38 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return rows[0]?.count ?? 0;
     }, Effect.mapError(shellSnapshotReadError));
 
+    const getProjectTokenUsage = Effect.fn("ProjectionStore.getProjectTokenUsage")(function* (
+      threadId: ThreadId,
+      days: 1 | 7 | 30,
+    ) {
+      const now = yield* DateTime.now;
+      const since = DateTime.formatIso(DateTime.subtract(now, { days }));
+      // Only the owning main agent. A subagent may already appear in the provider ledger.
+      return yield* sql<import("@t3tools/contracts").ProjectUsageRow>`
+        WITH samples AS (
+          SELECT t.thread_id AS threadId, t.title, v.status,
+            json_extract(v.payload_json,'$.turnTokenUsage') AS u,
+            CASE WHEN json_array_length(v.payload_json,'$.turnTokenUsage.models')>1 THEN ''
+              ELSE COALESCE(json_extract(v.payload_json,'$.turnTokenUsage.models[0]'),json_extract(v.payload_json,'$.model'),'') END AS model
+          FROM orchestration_v2_projection_threads t
+          JOIN orchestration_v2_projection_provider_turns v ON t.thread_id=v.thread_id
+          WHERE t.project_id=(SELECT project_id FROM orchestration_v2_projection_threads WHERE thread_id=${threadId} AND deleted_at IS NULL)
+            AND t.deleted_at IS NULL AND json_extract(t.payload_json,'$.lineage.relationshipToParent') IS NOT 'subagent'
+            AND v.completed_at >= ${since} AND v.completed_at <= ${DateTime.formatIso(now)}
+            AND v.run_attempt_id IS NOT NULL AND json_extract(v.payload_json,'$.turnTokenUsage.localCommand') IS NOT 1
+        )
+        SELECT threadId, title, model, COUNT(*) AS turns,
+          SUM(json_extract(u,'$.usageStatus') IS NOT 'complete' OR json_extract(u,'$.cachedInputTokens') IS NULL OR json_extract(u,'$.hasSubagents') IS 1) AS partial,
+          COALESCE(SUM(json_extract(u,'$.inputTokens')),0) AS input,
+          COALESCE(SUM(json_extract(u,'$.outputTokens')),0) AS output,
+          COALESCE(SUM(json_extract(u,'$.cachedInputTokens')),0) AS cached,
+          COUNT(json_extract(u,'$.generation.durationMs')) AS timed,
+          COALESCE(SUM(json_extract(u,'$.generation.durationMs')),0) AS durationMs,
+          COALESCE(SUM(json_extract(u,'$.generation.outputTokens')),0) AS generated
+        FROM samples GROUP BY threadId,model ORDER BY SUM(COALESCE(json_extract(u,'$.inputTokens'),0)+COALESCE(json_extract(u,'$.outputTokens'),0)) DESC LIMIT 1001
+      `;
+    }, Effect.mapError(shellSnapshotReadError));
+
     const listActiveShellIndex = Effect.fn("ProjectionStore.listActiveShellIndex")(function* () {
       const rows = yield* sql<{
         readonly thread_id: string;
@@ -12156,6 +12195,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getPullRequestSnapshot: readOnReader(getPullRequestSnapshot),
       listActiveSubagentThreadIds: readOnReader(listActiveSubagentThreadIds),
       countThreads: readOnReader(countThreads),
+      getProjectTokenUsage: readOnReader(getProjectTokenUsage),
       listActiveShellIndex: readOnReader(listActiveShellIndex),
       listActiveThreads: readOnReader(listActiveThreads),
       readShellSnapshot: readOnReader(readShellSnapshot),

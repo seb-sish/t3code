@@ -263,6 +263,8 @@ interface ActiveTurn {
     reasoning: number;
   };
   // Steps OpenCode started; a step that ends without tokens leaves the total partial.
+  readonly stepTimes: Map<string, { start: number; first?: number; end?: number }>;
+  generationMs: number | null;
   startedSteps: number;
   // A reconnect dropped events, so steps may have ended unseen.
   missedEvents: boolean;
@@ -856,6 +858,19 @@ const turnTokenUsage = (turn: ActiveTurn, status: OrchestrationV2ProviderTurn["s
           status === "completed" && !turn.missedEvents && turn.steps >= turn.startedSteps
             ? ("complete" as const)
             : ("partial" as const),
+        ...(status === "completed" &&
+        !turn.missedEvents &&
+        turn.steps === turn.startedSteps &&
+        turn.generationMs &&
+        turn.usage.output > 0
+          ? {
+              generation: {
+                durationMs: turn.generationMs,
+                outputTokens: turn.usage.output,
+                estimated: true,
+              },
+            }
+          : {}),
         inputTokens: turn.usage.input,
         cachedInputTokens: turn.usage.cached,
         cacheCreationTokens: turn.usage.cacheWrite,
@@ -1772,6 +1787,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       ordinals: new Map(),
       nextOrdinal: providerTurn.ordinal * 100 + 1,
       usage: { input: 0, cached: 0, cacheWrite: 0, output: 0, reasoning: 0 },
+      stepTimes: new Map(),
+      generationMs: 0,
       startedSteps: 0,
       missedEvents: false,
       steps: 0,
@@ -3094,14 +3111,34 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           return yield* emitCompaction(state, turn, "completed", event.data.text);
         case "session.compaction.failed":
           return yield* emitCompaction(state, turn, "failed");
+        case "session.step.streamed": {
+          const timing = turn.stepTimes.get(event.data.assistantMessageID);
+          if (timing) timing.end = event.created;
+          return;
+        }
         case "session.step.started":
+          turn.stepTimes.set(event.data.assistantMessageID, { start: event.data.started });
           turn.startedSteps += 1;
           turn.models.add(`${event.data.model.providerID}/${event.data.model.id}`);
           return;
         case "session.step.ended":
         case "session.step.failed": {
+          const timing = turn.stepTimes.get(event.data.assistantMessageID);
+          turn.stepTimes.delete(event.data.assistantMessageID);
           const tokens = event.data.tokens;
           if (tokens === undefined) return;
+          if (event.type === "session.step.failed" || !timing?.end || timing.end <= timing.start)
+            turn.generationMs = null;
+          else if (turn.generationMs !== null) {
+            const streamed = timing.end - (timing.first ?? timing.start);
+            // Buffered output and hidden reasoning can make first-token time misleading.
+            turn.generationMs +=
+              streamed <= 0 ||
+              tokens.output + tokens.reasoning > streamed * 3 ||
+              tokens.reasoning > 0
+                ? timing.end - timing.start
+                : streamed;
+          }
           turn.steps += 1;
           turn.lastStep = tokens;
           turn.usage.input += tokens.input + tokens.cache.read + tokens.cache.write;
@@ -3546,6 +3583,13 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           : undefined;
       if (ended?.unsettled === true) {
         ended.unsettled = false;
+        return;
+      }
+      if (event.type === "session.step.first-token") {
+        const timing = threads
+          .get(event.data.sessionID)
+          ?.active?.stepTimes.get(event.data.assistantMessageID);
+        if (timing && event.created >= timing.start) timing.first ??= event.created;
         return;
       }
       if (event.type === "unreadable.execution.started") {
@@ -5787,6 +5831,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             ),
           ),
       ),
+      readContextUsage: (providerThread) => {
+        const id = providerThread.nativeThreadRef?.nativeId;
+        return id && connection.contextUsage ? connection.contextUsage(id) : Effect.succeed(null);
+      },
       readThreadSnapshot: Effect.fn("OpenCode2Adapter.readThreadSnapshot")(
         function* ({ providerThread }) {
           const sessionId = yield* sessionIdOf(providerThread);

@@ -702,3 +702,33 @@ describe("thread stream text-delta contract", () => {
     });
   });
 });
+
+const decodeContextUsage = Schema.decodeUnknownSync(
+  OrchestrationV2RpcSchemas.getThreadContextUsage.output,
+);
+it("strips raw prompts, item labels and message IDs from context usage", () => {
+  const data = decodeContextUsage({
+    window: { measured: 200, limit: 500 },
+    estimatedTotal: 180,
+    throughSeq: 3,
+    compactionCount: 0,
+    cache: { session: { input: 80, cacheRead: 100, cacheWrite: 20 } },
+    prompt: "secret",
+    buckets: [{ id: "files", tokens: 180, count: 1, items: [{ label: "secret", tokens: 180 }] }],
+    steps: [{ seq: 3, prompt: 200, delta: -12, cacheRead: 100, messageID: "secret" }],
+  });
+  expect(JSON.stringify(data)).not.toContain("secret");
+  expect(data?.steps[0]?.delta).toBe(-12);
+});
+
+const decodeUsageReport = Schema.decodeUnknownSync(
+  OrchestrationV2RpcSchemas.getThreadTokenUsage.output,
+);
+it("recognizes context inspector support without requiring it from older servers", () => {
+  const legacy = {
+    runs: [],
+    total: { totalTokens: 0, recordedTurns: 0, unavailableTurns: 0, hasSubagents: false },
+  };
+  expect(decodeUsageReport(legacy)).toEqual(legacy);
+  expect(decodeUsageReport({ ...legacy, contextInspector: true }).contextInspector).toBe(true);
+});
