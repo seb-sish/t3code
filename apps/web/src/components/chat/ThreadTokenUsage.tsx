@@ -2,7 +2,9 @@
 import { useGT } from "gt-react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { useRightPanelStore } from "../../rightPanelStore";
-import type { OrchestrationV2TokenUsageTotals, RunId, ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationV2TokenUsageTotals } from "@t3tools/contracts/orchestrationV2";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useThreadTokenUsage } from "./useThreadTokenUsage";
 

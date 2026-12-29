@@ -4,8 +4,8 @@ import type {
   OrchestrationV2RunAttempt,
   OrchestrationV2ThreadTokenUsage,
   OrchestrationV2TokenUsageTotals,
-  RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 
 /** Uses persisted per-turn consumption, never the context window or cumulative provider ledger. */
 export function summarizeThreadTokenUsage(records: {

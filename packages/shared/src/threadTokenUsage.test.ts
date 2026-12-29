@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { NodeId, ProviderThreadId, ProviderTurnId, RunAttemptId, RunId } from "@t3tools/contracts";
-import type { OrchestrationV2ProviderTurn, TurnTokenUsage } from "@t3tools/contracts";
+import {
+  NodeId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  RunId,
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+import type { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
 import { summarizeThreadTokenUsage } from "./threadTokenUsage.ts";
 
 const attempt = (id: string, run: string) => ({

@@ -1,7 +1,10 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Fork UI copy is not translated yet. */
+import { useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import type { ProjectId, ScmFile, ScmMutationInput, ScopedThreadRef } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScmFile, ScmMutationInput } from "@t3tools/contracts/scm";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   Check,
   ChevronDown,
@@ -79,6 +82,7 @@ function GitPanelContents({
   readonly visible: boolean;
   readonly onOpenDiff?: (() => void) | undefined;
 }) {
+  const messages = useMessages();
   const [repositoriesOpen, setRepositoriesOpen] = useState(true);
   const [stagedOpen, setStagedOpen] = useState(true);
   const [workingOpen, setWorkingOpen] = useState(true);
@@ -184,7 +188,8 @@ function GitPanelContents({
                   ? "Push завершён."
                   : null,
         );
-      } else if (AsyncResult.isFailure(result)) setError(formatEnvironmentQueryError(result.cause));
+      } else if (AsyncResult.isFailure(result))
+        setError(formatEnvironmentQueryError(result.cause, messages));
       refresh();
     } catch {
       setError("Не удалось выполнить Git-операцию. Обновите статус и повторите.");

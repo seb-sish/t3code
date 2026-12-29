@@ -1,17 +1,13 @@
 import { assert, it } from "@effect/vitest";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProjectId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { type ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
@@ -72,6 +68,7 @@ it.effect(
       };
       yield* Layer.build(ProviderUsageLimitsIngestion.layer).pipe(
         Effect.provide([
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Control provider failures and active turns independently under the test clock.
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
             getShellSnapshot: () =>
               Ref.get(status).pipe(
@@ -83,6 +80,7 @@ it.effect(
                 })),
               ),
           }),
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Control provider failures and active turns independently under the test clock.
           Layer.mock(ProviderRegistry.ProviderRegistry)({
             getProviders: Effect.succeed([
               provider,
@@ -107,6 +105,7 @@ it.effect(
                 ),
               ),
           }),
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Control provider failures and active turns independently under the test clock.
           Layer.mock(UsageLimitSources.UsageLimitSources)({
             refresh: Ref.update(requests, (requests) => [...requests, "sources"]),
           }),

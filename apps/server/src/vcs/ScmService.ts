@@ -9,7 +9,7 @@ import {
   type ScmMutationInput,
   type ScmRepositoryStatus,
   type ScmRepositoryTarget,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scm";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";

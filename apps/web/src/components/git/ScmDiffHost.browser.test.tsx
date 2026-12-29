@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -6,6 +7,7 @@ import { act, render } from "../../../test/render";
 import { ScmChatContent, ScmDiffHost } from "./ScmDiffHost";
 import { useGitPanelStore } from "./gitPanelStore";
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Isolate the focus boundary from diff loading and the live Git transport.
 vi.mock("./ScmFileDiff", () => ({
   ScmFileDiff: ({ threadRef }: { threadRef: ScopedThreadRef }) => (
     <button onClick={() => useGitPanelStore.getState().closeDiff(threadRef)}>Close diff</button>

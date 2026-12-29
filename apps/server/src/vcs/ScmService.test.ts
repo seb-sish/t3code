@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { IsoDateTime, ProjectId, ThreadId } from "@t3tools/contracts";
+import { IsoDateTime, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -42,17 +42,20 @@ const fixture = Effect.gen(function* () {
     Effect.provide(
       ScmService.layer.pipe(
         Layer.provide(
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Exercise real Git repositories with a fixed checkout and no ambient project state.
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
             refreshStatus: (cwd) => driver.status({ cwd }),
           }),
         ),
         Layer.provide(
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Exercise real Git repositories with a fixed checkout and no ambient project state.
           Layer.mock(ProjectStore.ProjectStoreV2)({
             getShell: (id) =>
               Effect.succeed(id === projectId ? Option.some(project) : Option.none()),
           }),
         ),
         Layer.provide(
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Exercise real Git repositories with a fixed checkout and no ambient project state.
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
             getThreadShell: () => Effect.succeed(null),
           }),

@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Fork UI copy is not translated yet. */
 import { useAtomValue } from "@effect/atom-react";
-import type { ScmRepositoryTarget, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScmRepositoryTarget } from "@t3tools/contracts/scm";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { GitBranch, Cloud, Check } from "lucide-react";
 import { useState } from "react";
 

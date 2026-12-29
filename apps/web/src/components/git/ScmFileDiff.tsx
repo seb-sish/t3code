@@ -3,7 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { CodeViewDiffItem } from "@pierre/diffs";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { FileDiff, MessagesSquare, X } from "lucide-react";
 import { useState } from "react";
 

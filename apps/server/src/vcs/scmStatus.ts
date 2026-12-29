@@ -1,4 +1,4 @@
-import type { ScmFile, ScmRepositoryStatus } from "@t3tools/contracts";
+import type { ScmFile, ScmRepositoryStatus } from "@t3tools/contracts/scm";
 
 type ParsedStatus = Omit<ScmRepositoryStatus, "rootPath" | "revision" | "hasRemote">;
 const statuses = new Set([".", "M", "A", "D", "R", "C", "U", "T"]);

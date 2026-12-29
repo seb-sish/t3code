@@ -1,5 +1,5 @@
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
 import { useState } from "react";
@@ -7,11 +7,11 @@ import { useGT } from "gt-react";
 import { Link } from "@tanstack/react-router";
 import {
   ORCHESTRATION_V2_WS_METHODS,
-  type ScopedThreadRef,
-  type RunId,
   type ProjectUsageRow,
   type ThreadContextUsage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type RunId } from "@t3tools/contracts/baseSchemas";
 import {
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,
